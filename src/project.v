@@ -6,7 +6,7 @@
 
 `default_nettype none
 
-module tt_um_advaitb_checkers(
+module tt_um_keagedw_discofest(
   input  wire [7:0] ui_in,    // Dedicated inputs
   output wire [7:0] uo_out,   // Dedicated outputs
   input  wire [7:0] uio_in,   // IOs: Input path
@@ -26,68 +26,53 @@ module tt_um_advaitb_checkers(
     end
   end
 
-  // animate layers
-  wire [9:0] layer_a_x = pix_x + counter*16;
-  wire [9:0] layer_a_y = pix_y + counter*2;
+  reg [3:0] tick;
+  reg [5:0] colour;
+  reg [5:0] lfsr;
 
-  wire [9:0] layer_b_x = pix_x + counter*7;
+  wire [5:0] lfsr_next = {lfsr[4:0], lfsr[5] ^ lfsr[4]};
+
+  always @(posedge vsync, negedge rst_n) begin
+    if (~rst_n) begin
+      tick   <= 0;
+      colour <= 0;
+      lfsr   <= 6'b000001;
+    end else if (tick == 4'd5) begin
+      tick   <= 0;
+      lfsr   <= lfsr_next;
+      colour <= lfsr_next;
+    end else begin
+      tick <= tick + 1'b1;
+    end
+  end
+
+  // animate layers
+  wire [9:0] layer_a_x = pix_x + (counter % 10 < 5) ? counter % 10 : -(counter % 10);
+  wire [9:0] layer_a_y = pix_y + (counter % 10 < 5) ? counter % 10 : -(counter % 10);
+
+  wire [9:0] layer_b_x = pix_x + counter*-30;
   wire [9:0] layer_b_y = pix_y + counter + counter/2;
 
-  wire [9:0] layer_c_x = pix_x + counter*4;
+  wire [9:0] layer_c_x = pix_x + counter*counter;
   wire [9:0] layer_c_y = pix_y + counter/2;
 
-  wire [9:0] layer_d_x = pix_x + counter*2;
-  wire [9:0] layer_d_y = pix_y + counter/4;
+  wire [9:0] layer_d_x = pix_x + counter*-2;
+  wire [9:0] layer_d_y = pix_y + counter/-4;
 
   wire [9:0] layer_e_x = pix_x + counter/2;
   wire [9:0] layer_e_y = pix_y + counter/6;
 
   //                    checker shape          * transparency using pixel dithering
-  wire layer_a = (layer_a_x[8] ^ layer_a_y[8]) & ( pix_y[1] ^ pix_x[0]);
+  wire layer_a = (layer_a_x[(tick % 1) + 7] ^ layer_a_y[(tick % 1) + 7]) & ( pix_y[1] ^ pix_x[0]);
   wire layer_b = (layer_b_x[7] ^ layer_b_y[7]) & (~pix_y[0] ^ pix_x[1]);
   wire layer_c =  layer_c_x[6] ^ layer_c_y[6] ;
   wire layer_d =  layer_d_x[5] ^ layer_d_y[5] ;
   wire layer_e = (layer_e_x[4] ^ layer_e_y[4]) & ( pix_y[1] ^ pix_x[0]);
 
-  // 16-bit LFSR: steps once per frame
-  reg [15:0] lfsr;
-  always @(posedge vsync, negedge rst_n) begin
-    if (~rst_n) lfsr <= 16'hACE1;
-    else        lfsr <= {lfsr[14:0], lfsr[15]^lfsr[13]^lfsr[12]^lfsr[10]};
-  end
-
-  // speed control on ui_in[2:0] (60 frames = 1 second)
-  //   000 = freeze, 001 = 1 s, 010 = 3 s, 011 = 5 s, 1xx = 10 s
-  reg [9:0] frame_limit;
-  always @(*) begin
-    case (ui_in[2:0])
-      3'd1:    frame_limit = 10'd59;   //  1 s
-      3'd2:    frame_limit = 10'd179;  //  3 s
-      3'd3:    frame_limit = 10'd299;  //  5 s
-      default: frame_limit = 10'd599;  // 10 s
-    endcase
-  end
-
-  // pick a new random colour every frame_limit+1 frames
-  reg [5:0] color_a;
-  reg [9:0] frames;
-  always @(posedge vsync, negedge rst_n) begin
-    if (~rst_n) begin
-      frames  <= 0;
-      color_a <= 6'b11_00_00; // start red
-    end else if (ui_in[2:0] == 3'd0) begin
-      // freeze: keep the current colour
-    end else if (frames >= frame_limit) begin
-      frames  <= 0;
-      color_a <= lfsr[5:0];
-    end else begin
-      frames  <= frames + 1;
-    end
-  end
-
-  wire [5:0] color_b = color_a ^ 6'b00_10_10;
-  wire [5:0] color_c = color_b & 6'b10_10_10;
-  wire [5:0] color_de = color_c >> 1; // color of the two farthest layers
+  wire [5:0] color_a = ~ui_in[5:0]; // color of the closest layer
+  wire [5:0] color_b = color_a ^ colour;
+  wire [5:0] color_c = color_b & 6'b10_11_01;
+  wire [5:0] color_de = color_c >> 4; // color of the two farthest layers
                                       // the layer e also using dithering to darken the color
 
   assign {R, G, B} =
