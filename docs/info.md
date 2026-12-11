@@ -9,7 +9,7 @@ You can also include images in this folder and reference them in the markdown. E
 
 ## How it works
 
-Colours and speed are derived from ticks creating fun cool hues for groove to
+Colours and speed are derived from ticks creating fun cool hues for groove to.
 
 ## How to test
 
